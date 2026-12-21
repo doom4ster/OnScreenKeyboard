@@ -4,6 +4,8 @@ Windows 用的螢幕小鍵盤，類似 Click-N-Type。用滑鼠點按鍵，字�
 
 使用 C# WinForms（.NET 8）開發，全部程式碼都在 `KeyboardForm.cs` 一個檔案裡。
 
+**下載**：到 [Releases](https://github.com/doom4ster/OnScreenKeyboard/releases/latest) 下載 exe。不知道選哪個，就選 `OnScreenKeyboard-win-x64-standalone.exe`（內含執行環境，下載就能用）。
+
 ## 功能
 
 - **99 鍵配列**：96% 配列再加上 Ins、Home、End，包含 F1–F12、方向鍵和數字鍵盤。
