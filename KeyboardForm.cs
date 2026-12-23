@@ -172,7 +172,7 @@ public class KeyboardForm : Form
             Process.Start(new ProcessStartInfo("https://coolors.co/generate") { UseShellExecute = true }));
         menu.Items.Add(themeMenu);
         var opacityMenu = new ToolStripMenuItem("透明度");
-        foreach (int pct in new[] { 100, 90, 80, 70, 60, 50, 40, 30 }) // below 30% the keys are hard to read
+        foreach (int pct in new[] { 100, 90, 80, 70, 60, 50, 40, 30, 20, 10 }) // the hovered key stays opaque, so even 10% is usable
             opacityMenu.DropDownItems.Add(new ToolStripMenuItem($"{pct}%", null, (_, _) => SetOpacity(pct)) { Tag = pct });
         menu.Items.Add(opacityMenu);
         menu.Items.Add("結束", null, (_, _) => Close());
@@ -188,7 +188,7 @@ public class KeyboardForm : Form
         foreach (var (b, _, _, _) in keys) b.ContextMenuStrip = menu;
 
         themeName = LoadThemeName();
-        Opacity = int.TryParse(ReadSetting(OpacityFile), out int saved) && saved is >= 30 and <= 100 ? saved / 100.0 : 1;
+        Opacity = int.TryParse(ReadSetting(OpacityFile), out int saved) && saved is >= 10 and <= 100 ? saved / 100.0 : 1;
         ApplyTheme();
         SystemEvents.UserPreferenceChanged += OnSystemThemeChanged;
         Icon = LoadIcon(SystemInformation.IconSize);
