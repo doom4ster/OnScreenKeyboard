@@ -171,17 +171,24 @@ public class KeyboardForm : Form
         themeMenu.DropDownItems.Add("開啟 Coolors 產生器", null, (_, _) =>
             Process.Start(new ProcessStartInfo("https://coolors.co/generate") { UseShellExecute = true }));
         menu.Items.Add(themeMenu);
+        var opacityMenu = new ToolStripMenuItem("透明度");
+        foreach (int pct in new[] { 100, 90, 80, 70, 60, 50, 40, 30 }) // below 30% the keys are hard to read
+            opacityMenu.DropDownItems.Add(new ToolStripMenuItem($"{pct}%", null, (_, _) => SetOpacity(pct)) { Tag = pct });
+        menu.Items.Add(opacityMenu);
         menu.Items.Add("結束", null, (_, _) => Close());
         menu.Opening += (_, _) =>
         {
             bool custom = !ThemeNames.Any(t => t.Name == themeName); // an imported palette
             foreach (var i in themeMenu.DropDownItems.OfType<ToolStripMenuItem>())
                 i.Checked = i.Tag is string tag && (tag == themeName || (tag == "import" && custom));
+            foreach (var i in opacityMenu.DropDownItems.OfType<ToolStripMenuItem>())
+                i.Checked = (int)i.Tag! == (int)Math.Round(Opacity * 100);
         };
         ContextMenuStrip = menu; // right-click on the keyboard too, in case the tray icon is tucked away
         foreach (var (b, _, _, _) in keys) b.ContextMenuStrip = menu;
 
         themeName = LoadThemeName();
+        Opacity = int.TryParse(ReadSetting(OpacityFile), out int saved) && saved is >= 30 and <= 100 ? saved / 100.0 : 1;
         ApplyTheme();
         SystemEvents.UserPreferenceChanged += OnSystemThemeChanged;
         Icon = LoadIcon(SystemInformation.IconSize);
@@ -234,34 +241,47 @@ public class KeyboardForm : Form
         }
         SetTheme("coolors:" + string.Join("-", colors.Select(c => $"{c.R:x2}{c.G:x2}{c.B:x2}")));
     }
-    static readonly string SettingsFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OnScreenKeyboard", "theme.txt");
+    static readonly string SettingsDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OnScreenKeyboard");
+    static readonly string SettingsFile = Path.Combine(SettingsDir, "theme.txt");
+    static readonly string OpacityFile = Path.Combine(SettingsDir, "opacity.txt");
     string themeName = "dark";
     Theme theme = Theme.Dark;
 
     static string LoadThemeName()
     {
-        try
-        {
-            var s = File.ReadAllText(SettingsFile).Trim();
-            if (IsValidTheme(s)) return s;
-        }
-        catch (IOException) { } // first run: no file yet
-        catch (UnauthorizedAccessException) { }
-        return "dark";
+        var s = ReadSetting(SettingsFile);
+        return IsValidTheme(s) ? s : "dark";
     }
 
     void SetTheme(string name)
     {
         themeName = name;
         ApplyTheme();
+        WriteSetting(SettingsFile, name);
+    }
+
+    void SetOpacity(int pct)
+    {
+        Opacity = pct / 100.0;
+        WriteSetting(OpacityFile, pct.ToString());
+    }
+
+    static string ReadSetting(string file)
+    {
+        try { return File.ReadAllText(file).Trim(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return ""; } // first run: no file yet
+    }
+
+    static void WriteSetting(string file, string value)
+    {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(SettingsFile)!);
-            File.WriteAllText(SettingsFile, name);
+            Directory.CreateDirectory(SettingsDir);
+            File.WriteAllText(file, value);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Debug.WriteLine($"Could not save theme: {ex.Message}"); // the theme still applies, it just won't be remembered
+            Debug.WriteLine($"Could not save setting: {ex.Message}"); // the change still applies, it just won't be remembered
         }
     }
 
