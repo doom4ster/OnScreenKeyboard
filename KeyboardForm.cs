@@ -263,6 +263,7 @@ public class KeyboardForm : Form
     void SetOpacity(int pct)
     {
         Opacity = pct / 100.0;
+        RefreshHighlight();
         WriteSetting(OpacityFile, pct.ToString());
     }
 
@@ -333,8 +334,31 @@ public class KeyboardForm : Form
     {
         var b = new KeyButton();
         b.Click += (_, _) => { if (k.Mod != Mod.None) ToggleMod(k.Mod); else Press(k); };
+        b.MouseEnter += (_, _) => { hovered = b; RefreshHighlight(); };
+        b.MouseLeave += (_, _) => { if (hovered == b) { hovered = null; highlight.Hide(); } };
+        // Hover, press, label and theme changes all repaint the key; copy it again after each (not during: DrawToBitmap paints too).
+        b.Paint += (_, _) => { if (b == hovered && !capturing) BeginInvoke(RefreshHighlight); };
         keys.Add((b, k, x, row));
         Controls.Add(b);
+    }
+
+    readonly KeyHighlight highlight = new();
+    KeyButton? hovered;
+    bool capturing;
+
+    void RefreshHighlight()
+    {
+        if (hovered == null || Opacity >= 1 || !Visible || WindowState == FormWindowState.Minimized) { highlight.Hide(); return; }
+        highlight.Owner ??= this; // an owned window always stays above its owner
+        capturing = true;
+        try { highlight.ShowOver(hovered); }
+        finally { capturing = false; }
+    }
+
+    protected override void OnVisibleChanged(EventArgs e)
+    {
+        base.OnVisibleChanged(e);
+        if (!Visible) highlight.Hide(); // hiding the owner does not hide owned windows
     }
 
     void SetDpiSizes() => MinimumSize = LogicalToDeviceUnits(new Size(500, 180)); // narrower than this and 1-unit labels wrap
@@ -483,6 +507,48 @@ public class KeyboardForm : Form
     }
 }
 
+// An opaque copy of the hovered key, laid over the see-through keyboard. Click-through, so the real key underneath still gets the mouse.
+sealed class KeyHighlight : Form
+{
+    public KeyHighlight()
+    {
+        FormBorderStyle = FormBorderStyle.None;
+        ShowInTaskbar = false;
+        StartPosition = FormStartPosition.Manual;
+        BackgroundImageLayout = ImageLayout.None;
+    }
+
+    protected override bool ShowWithoutActivation => true;
+
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            var cp = base.CreateParams;
+            cp.ExStyle |= 0x80000 | 0x20 | 0x08000000 | 0x80; // LAYERED + TRANSPARENT = click-through; NOACTIVATE; TOOLWINDOW
+            return cp;
+        }
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        Native.SetLayeredWindowAttributes(Handle, 0, 255, 2); // LWA_ALPHA 255: a layered window is invisible until this is set
+    }
+
+    public void ShowOver(Control c)
+    {
+        var bmp = new Bitmap(c.Width, c.Height);
+        c.DrawToBitmap(bmp, new Rectangle(Point.Empty, c.Size));
+        var old = BackgroundImage;
+        BackgroundImage = bmp;
+        old?.Dispose();
+        Bounds = c.RectangleToScreen(c.ClientRectangle);
+        if (!Visible) Show();
+        Native.SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010); // HWND_TOPMOST, NOSIZE|NOMOVE|NOACTIVATE: the keyboard is topmost too
+    }
+}
+
 static class Native
 {
     const uint INPUT_KEYBOARD = 1, KEYEVENTF_EXTENDEDKEY = 0x1, KEYEVENTF_KEYUP = 0x2;
@@ -527,5 +593,8 @@ static class Native
 
     [DllImport("dwmapi.dll")]
     public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+
+    [DllImport("user32.dll")]
+    public static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint key, byte alpha, uint flags);
 }
 

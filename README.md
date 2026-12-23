@@ -16,7 +16,7 @@ Windows 用的螢幕小鍵盤，類似 Click-N-Type。用滑鼠點按鍵，字�
 - **高 DPI**：使用 PerMonitorV2 模式，在 150%、200% 縮放下畫面清楚不模糊，在不同 DPI 的螢幕之間拖動時會自動重新排版。
 - **系統托盤**：鍵盤不會顯示在工作列上，最小化會收進系統托盤。
 - **配色**：內建深色、淺色、高對比、跟隨系統，另有 5 組 Coolors 配色，也能匯入自己在 Coolors 產生的配色。
-- **透明度**：可以調成 100% 到 30%，鍵盤擋住內容時調低一點就能看到後面。
+- **透明度**：可以調成 100% 到 30%，鍵盤擋住內容時調低一點就能看到後面。滑鼠停在哪個鍵上，那個鍵就會變成不透明，看得比較清楚。
 
 ## 使用方式
 
@@ -134,12 +134,13 @@ tools\MakeIcon.ps1        產生 keyboard.ico 的腳本
 |---|---|
 | `Theme` | 配色的定義（內建配色），以及把 Coolors 配色轉成鍵盤配色的邏輯（`FromPalette`、對比度計算） |
 | `KeyButton` | 不會取得焦點的按鈕 |
+| `KeyHighlight` | 滑鼠停留時蓋在按鍵上的不透明複本 |
 | `K` / `Rows` | 按鍵配列：標籤、虛擬鍵碼、寬度、Shift 符號、是否為延伸鍵 |
 | `Zhuyin` | 大千配列的注音對照表（以虛擬鍵碼為索引） |
 | `LayoutKeys` | 依視窗大小計算每個鍵的位置，以及各自的字體大小 |
 | `Press` / `ToggleMod` | 用 `SendInput` 送出按鍵，處理修飾鍵鎖定 |
 | `ApplyTheme` / `SetTheme` | 套用配色、存檔、切換深色或淺色標題列 |
-| `Native` | Win32 API 宣告（`SendInput`、`DwmSetWindowAttribute`、`SetWindowPos`） |
+| `Native` | Win32 API 宣告（`SendInput`、`DwmSetWindowAttribute`、`SetWindowPos`、`SetLayeredWindowAttributes`） |
 
 ### 重點技術
 
@@ -147,6 +148,7 @@ tools\MakeIcon.ps1        產生 keyboard.ico 的腳本
 - **送出按鍵**：用 `SendInput` 送出虛擬鍵碼。方向鍵、導覽鍵、右側修飾鍵和數字鍵盤的 `/` 與 Enter，要加上 `KEYEVENTF_EXTENDEDKEY` 旗標，否則 Shift+方向鍵選取文字會失效。
 - **縮放**：關閉 WinForms 的 `AutoScaleMode`，改成依 `ClientSize` 自己排版。間距和最小尺寸用 `LogicalToDeviceUnits` 依 DPI 放大。每個鍵的字體大小，依該鍵最長一行文字的實際寬度（`TextRenderer.MeasureText`）和行高計算出放得下的最大值。
 - **托盤**：`ShowInTaskbar = false` 搭配 `NotifyIcon`。托盤圖示依 `SystemInformation.SmallIconSize` 從內嵌的 ico 取對應尺寸，所以不會模糊。
+- **滑鼠停留的按鍵不透明**：整個視窗的透明度是一致的，沒辦法只讓一個按鍵不透明。所以另外開一個小視窗（`KeyHighlight`），用 `DrawToBitmap` 複製按鍵目前的樣子，蓋在原本的按鍵上。這個小視窗設定成滑鼠可以穿透（`WS_EX_LAYERED` + `WS_EX_TRANSPARENT`），點擊還是會送到底下真正的按鍵。它也要設成最上層，否則會被同樣在最上層的鍵盤蓋住。
 
 ## 修改指南
 
